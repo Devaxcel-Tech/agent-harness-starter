@@ -73,6 +73,38 @@ config/data separation as any other engine), and run `examples/skills/qa-browser
 session before `run-qa-workflow.sh` for scopes that include it — see `core/e2e-engine-contract.md` §8.
 This is additive; it never changes how the Playwright-only path behaves.
 
+**Per-case Playwright results (`e2e.caseResults`).** Copy
+`examples/engines/playwright/qa-case-reporter.ts` into the suite (e.g. `reporting/`) and add it to
+`playwright.config.ts`'s `reporter` list. It is dormant unless `run-qa-workflow.sh` exports
+`QA_CASE_RESULTS_DIR`, so ordinary runs are untouched. Then set `e2e.caseResults: true`: a ticket whose
+tests never ran is `BLOCKED` by count, not by guessing at runner output. If the suite is linted, note
+that Playwright *requires* `async ({}, testInfo) =>` (it reads the first parameter to pick fixtures and
+throws on anything but an object pattern) — turn `no-empty-pattern` off for the suite's files in the
+lint config, rather than "fixing" the pattern into a runtime error.
+
+## 3b. Optional: a lint ratchet for a repo with existing lint debt
+
+If the project's lint already fails on errors that predate this kit, putting it straight into
+`harness.runCommand` makes every run `FAIL` — and a stage that is always red hides the new error a
+release introduces. `tools/qa-workflow/lint_ratchet.py` fails only when a (file, rule) pair has **more** errors than
+`tools/qa-workflow/lint-baseline.json` records:
+
+```bash
+# first, exclude generated output (build folders, test reports) in the lint config — that is noise,
+# not debt, and does not belong in a baseline
+python3 <project>/tools/qa-workflow/lint_ratchet.py --update -- <the args your lint script passes>
+```
+
+Commit the baseline, then point the harness at the ratchet with the same arguments:
+
+```yaml
+harness.runCommand: python3 tools/qa-workflow/lint_ratchet.py -- . && <type check, etc.>
+```
+
+The baseline only shrinks: `--update` refuses to raise any count. The project's own lint script is not
+changed, so developers still see every error. Fix test-suite errors rather than baselining them — the
+baseline is for application debt someone else owns, not for the QA suite's own files.
+
 ## 4. Run each workflow once, by hand, before trusting it
 
 ```bash

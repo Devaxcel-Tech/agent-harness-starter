@@ -73,7 +73,7 @@ def main() -> int:
             CANNOT_RUN,
             violations=[
                 f"{CONFIG_PATH} does not exist, so neither QA workflow has anywhere to read project\n"
-                "      config from. Copy examples/qa.config.example.yaml to the\n"
+                "      config from. Copy qa-workflow-framework/examples/qa.config.example.yaml to the\n"
                 "      repo root as qa.config.yaml and fill in every value."
             ],
         )

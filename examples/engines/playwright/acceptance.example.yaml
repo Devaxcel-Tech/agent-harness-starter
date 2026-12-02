@@ -1,0 +1,18 @@
+# data/acceptance/<TICKET>.yaml - one ticket's acceptance criteria, copied from the tracker.
+# run-ac.mjs validates this file; an invalid or missing file exits 2 (BLOCKED, never a pass).
+ticket: ACME-123
+source: https://tracker.example.com/browse/ACME-123
+capturedAt: 2026-01-15
+# Playwright projects to run the checks as (optional; default: QA_AC_DEFAULT_PROJECTS, else all).
+roles: [admin]
+criteria:
+  - id: AC-01                # each check's title starts with ACME-123-AC-01
+    text: The dashboard shows the count of overdue items
+    check: playwright
+  - id: AC-02
+    text: Clicking the count lists the overdue items
+    check: playwright
+  - id: AC-03
+    text: Overdue is measured in business days
+    check: manual            # Playwright cannot decide it -> NOT COVERED, QA decides at checkpoint 1
+    reason: needs seeded data across a weekend

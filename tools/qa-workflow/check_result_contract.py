@@ -118,6 +118,31 @@ def validate_one(path: Path) -> tuple[list[str], str | None]:
             "authoring agent wrote for itself — the exact failure this stage exists to prevent."
         )
 
+    # stages.harness.controls (optional — records written before test depth existed have none). Each
+    # control is a sub-verdict of the harness stage, so the stage can never be BETTER than its worst
+    # control: a harness PASS over a BLOCKED mutation control is the same lie as a finalResult PASS
+    # over a FAIL stage, one level down.
+    controls = stages.get("harness", {}).get("controls")
+    if controls is not None:
+        if not isinstance(controls, list):
+            violations.append(f"{rel}: stages.harness.controls is not a list")
+        else:
+            for i, c in enumerate(controls):
+                if not isinstance(c, dict) or not c.get("name") or c.get("verdict") not in STAGE_VERDICTS:
+                    violations.append(
+                        f"{rel}: stages.harness.controls[{i}] needs a 'name' and a 'verdict' in "
+                        f"{sorted(STAGE_VERDICTS)}"
+                    )
+            if not violations and controls:
+                worst_control = rollup(*(c["verdict"] for c in controls))
+                harness_v = stages["harness"]["verdict"]
+                if ROLLUP_ORDER[harness_v] < ROLLUP_ORDER[worst_control]:
+                    violations.append(
+                        f"{rel}: stages.harness.verdict is {harness_v!r} but its controls include "
+                        f"{worst_control!r} ({', '.join(c['name'] + '=' + c['verdict'] for c in controls)}). "
+                        "A stage cannot be better than its worst control."
+                    )
+
     if violations:
         return violations, None
 

@@ -27,6 +27,7 @@ The rule that follows from it, and the one to enforce in review:
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -47,6 +48,13 @@ def repo_root(start: Path | None = None) -> Path:
     moving a gate one directory silently changes what it scans, and the gate keeps passing while
     looking at the wrong tree.
     """
+    # STANDALONE USE. When this kit runs from its own checkout against another project (the `qa`
+    # launcher on PATH), the tree to judge is the project the command was run in, not the tree this
+    # file lives in. The launcher names it in QA_PROJECT_ROOT. Unset (a vendored copy, a pre-commit
+    # gate, every self-test) the behaviour is unchanged: walk up from this file.
+    env_root = os.environ.get("QA_PROJECT_ROOT", "").strip()
+    if start is None and env_root:
+        return Path(env_root).resolve()
     here = (start or Path(__file__)).resolve()
     for candidate in [here, *here.parents]:
         if (candidate / ".git").exists():
