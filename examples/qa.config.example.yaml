@@ -30,6 +30,36 @@ e2e.ticketCommand: npm test -- --grep {ticketId}
 # router.tiers.standard.agent: qa-standard-review
 # router.tiers.deep.agent: qa-deep-review
 
+# Optional - TEST DEPTH (tools/qa-workflow/run_test_depth.py), run inside the harness stage at code
+# completion, on the developer's local checkout (nothing deployed). With product source present, a control
+# with no command, no fresh report or zero tests executed is BLOCKED, never skipped.
+# Kit scripts are called from the kit, not copied in — e.g. a lint ratchet as the gate floor:
+#   harness.runCommand: python3 "$QA_HOME/tools/qa-workflow/lint_ratchet.py" -- . && npx tsc --noEmit
+#   (its baseline is the project's own file: <project>/qa-lint-baseline.json, created with --update)
+# harness.mutation.command: npx --no stryker run
+# harness.mutation.changedCommand: npx --no stryker run --mutate {changedFiles}
+# harness.mutation.baseRef: origin/main
+# harness.mutation.supportFiles: stryker.config.json
+# harness.mutation.report: reports/mutation/mutation.json
+# harness.mutation.threshold: 60
+# harness.property.command: npx vitest run property.spec --reporter=default --reporter=junit --outputFile.junit=reports/property/junit.xml
+# harness.property.report: reports/property/junit.xml
+# Fault injection runs against a LOCAL build too (see examples/engines/playwright/local-app.md):
+# harness.faultInjection.command: cd e2e && LOCAL_APP=1 PW_AUTH_DIR=.auth-local PLAYWRIGHT_JUNIT_OUTPUT_NAME=../reports/fault-injection/junit.xml npx playwright test "fault\.spec" --grep @fault --reporter=list,junit
+# harness.faultInjection.report: reports/fault-injection/junit.xml
+# harness.faultInjection.casePattern: @fault
+# harness.testDepth.timeoutMinutes: 90
+
+# Optional - ACCEPTANCE-CRITERIA CHECKS instead of a per-ticket E2E suite. The ticket command runs one
+# small Playwright check per criterion (titled <TICKET>-AC-NN) on the local build, keeping a screenshot as
+# proof; tools/qa-workflow/ac_coverage.py joins each criterion to its check. A criterion with no check,
+# no proof, or marked manual keeps the ticket from PASS (BLOCKED, named in ac-coverage.md).
+# See examples/engines/playwright/run-ac.mjs and acceptance.example.yaml.
+# The runner stays in the kit ($QA_HOME is set by `qa`); nothing is copied into the project:
+# e2e.ticketCommand: node "$QA_HOME/examples/engines/playwright/run-ac.mjs" {ticketId}
+# e2e.specDir: tests/ac
+# e2e.acceptanceCriteria: true
+
 # Where result records and case evidence are written (repo-relative).
 evidence.root: reports/qa-workflow
 

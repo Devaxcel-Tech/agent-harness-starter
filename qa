@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# qa — short commands for the QA workflow. A thin launcher only: every verdict, exit code and record
+# comes from the scripts it calls, unchanged, so nothing here can turn a FAIL or BLOCKED into a pass.
+#
+#   qa ticket <TICKET-ID>                    test one ticket (harness + test depth + E2E)
+#   qa ticket <TICKET-ID> --only <parts>     quick check of some parts only (floor,mutation,property,
+#                                            fault,ac) — writes partial.md, never the ticket verdict
+#   qa regression [scope]                    full regression (default scope: full)
+#   qa verify <TICKET-ID|scope> <PASS|FAIL|BLOCKED> <reviewer> [notes]
+#                                            record the independent reviewer's verdict
+#   qa check                                 validate qa.config.yaml and every saved result
+#   qa floor                                 run only the harness gate floor
+#   qa selftest                              prove the gates and the test-depth runner can fail
+#   qa init                                  create qa.config.yaml in this project from the example
+#   qa where                                 show the kit folder and the project it will judge
+#
+# STANDALONE. This kit lives in its OWN folder and judges whatever project you run it in — nothing is
+# copied into the project except its qa.config.yaml (and its own tests). Put this folder on PATH, cd
+# into a project, run `qa ...`:
+#   QA_HOME          = this kit's folder (where this file is)
+#   QA_PROJECT_ROOT  = the project: the git root of the current directory
+# Both are exported, so a project's qa.config.yaml can call kit scripts as "$QA_HOME/tools/...".
+#
+# `qa verify` finds the result file for you: it looks for <evidence.root>/ticket/<id>/result.json,
+# then <evidence.root>/regression/<id>/result.json. A full path to a result.json also works.
+set -uo pipefail
+
+# pwd -W (Git Bash) gives a Windows path (D:/...) that python and node also understand.
+QA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })"
+export QA_HOME
+kit="$QA_HOME/tools/qa-workflow"
+wf="$kit/run-qa-workflow.sh"
+
+usage() {
+  sed -n '5,15p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+cmd="${1:-}"; shift || true
+
+# Commands that need no project.
+case "$cmd" in
+  ''|-h|--help|help)
+    usage; exit 0 ;;
+  selftest)
+    # The self-tests judge the KIT, in throwaway trees they build themselves — never a project. Run
+    # them from the kit folder with QA_PROJECT_ROOT unset, so each suite sees only its own fixtures.
+    cd "$QA_HOME" || exit 2
+    unset QA_PROJECT_ROOT
+    rc=0; ran=0
+    for suite in tools/gates/check_gates_test.py tools/qa-workflow/test_depth_test.py tools/qa-workflow/ac_coverage_test.py; do
+      if [ -f "$suite" ]; then
+        python3 "$suite"; r=$?; ran=$((ran + 1))
+        [ "$r" -gt "$rc" ] && rc=$r
+      else
+        echo "qa selftest: $suite not installed here — skipped (not counted as a pass)"
+      fi
+    done
+    [ "$ran" -gt 0 ] || { echo "qa selftest: no self-test suite installed — nothing was proven." >&2; exit 2; }
+    exit "$rc"
+    ;;
+esac
+
+# Everything else judges a project: the git root of where the command was run.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "qa: run this inside a project (a git repository). Current folder is not one: $(pwd)" >&2
+  exit 2
+}
+cd "$root" || { echo "qa: could not enter the project root." >&2; exit 2; }
+export QA_PROJECT_ROOT="$root"
+
+case "$cmd" in
+  where)
+    echo "kit (QA_HOME):             $QA_HOME"
+    echo "project (QA_PROJECT_ROOT): $root"
+    [ -f qa.config.yaml ] && echo "config:                    $root/qa.config.yaml" \
+                          || echo "config:                    MISSING — run 'qa init'"
+    ;;
+  init)
+    if [ -f qa.config.yaml ]; then
+      echo "qa init: $root/qa.config.yaml already exists — left untouched." >&2
+      exit 2
+    fi
+    cp "$QA_HOME/examples/qa.config.example.yaml" qa.config.yaml || exit 2
+    echo "qa init: created $root/qa.config.yaml — fill in every value, then run 'qa check'."
+    ;;
+  ticket)
+    [ -n "${1:-}" ] || { echo "usage: qa ticket <TICKET-ID> [--only floor,mutation,property,fault,ac]" >&2; exit 2; }
+    exec bash "$wf" ticket "$@"
+    ;;
+  regression)
+    exec bash "$wf" regression "${1:-full}"
+    ;;
+  verify)
+    target="${1:-}"; verdict="${2:-}"; reviewer="${3:-}"; notes="${4:-}"
+    [ -n "$target" ] && [ -n "$verdict" ] && [ -n "$reviewer" ] || {
+      echo "usage: qa verify <TICKET-ID|scope|path/to/result.json> <PASS|FAIL|BLOCKED> <reviewer> [notes]" >&2
+      exit 2
+    }
+    if [ -f "$target" ]; then
+      path="$target"
+    else
+      ev="$(sed -n 's/^evidence\.root:[[:space:]]*//p' qa.config.yaml 2>/dev/null | tr -d '\r' | tail -1)"
+      ev="${ev:-reports/qa-workflow}"
+      path=""
+      for kind in ticket regression; do
+        [ -f "$ev/$kind/$target/result.json" ] && { path="$ev/$kind/$target/result.json"; break; }
+      done
+      [ -n "$path" ] || {
+        echo "qa: no result.json for '$target' under $ev/ticket/ or $ev/regression/ — run 'qa ticket $target' first." >&2
+        exit 2
+      }
+    fi
+    exec bash "$wf" verify "$path" "$verdict" "$reviewer" "$notes"
+    ;;
+  check)
+    python3 "$kit/check_qa_config.py"; a=$?
+    python3 "$kit/check_result_contract.py"; b=$?
+    # Worst of the two, so a could-not-run (2/3) is never masked by the other's pass.
+    [ "$a" -ge "$b" ] && exit "$a" || exit "$b"
+    ;;
+  floor)
+    # The same gate floor a ticket/regression run uses: qa.config.yaml's harness.runCommand, read the
+    # same way and judged by the same contract (0 = PASS, 1 = FAIL, anything else = BLOCKED).
+    floor_cmd="$(sed -n 's/^harness\.runCommand:[[:space:]]*//p' qa.config.yaml 2>/dev/null | tr -d '\r' | tail -1)"
+    [ -n "$floor_cmd" ] || { echo "qa floor: qa.config.yaml has no harness.runCommand." >&2; exit 2; }
+    bash -c "$floor_cmd"; rc=$?
+    case "$rc" in 0) v=PASS ;; 1) v=FAIL ;; *) v=BLOCKED ;; esac
+    echo "qa floor: $v (exit $rc)"
+    exit "$rc"
+    ;;
+  *)
+    echo "qa: unknown command '$cmd'" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

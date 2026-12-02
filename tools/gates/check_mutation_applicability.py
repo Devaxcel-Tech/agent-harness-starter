@@ -95,6 +95,10 @@ _SETTINGS = _settings()
 SOURCE_EXTENSIONS = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".kts",
     ".rb", ".cs", ".swift", ".scala", ".php", ".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm",
+    # Single-file components. Their script block is product logic and mutation tools (Stryker) mutate
+    # it; leaving them out made a Vue repo look like it had almost no source, and made a ticket that
+    # changed only components "change no source" — a silent NOT APPLICABLE. Found on a real Vue adoption.
+    ".vue", ".svelte",
 }
 # Suffix and prefix test-file conventions across the languages SOURCE_EXTENSIONS covers, so a
 # project whose only code is test files in Python, Java, Go, Kotlin, Ruby or PHP is not mistaken for

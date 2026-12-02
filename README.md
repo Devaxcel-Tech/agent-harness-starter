@@ -43,6 +43,12 @@ agreeing with itself.
 And the honest limit, which the gate prints on every run: it proves the skill still **carries** each
 obligation. It cannot prove a live run **obeyed** them. No static check reaches that.
 
+## QA workflow as a standalone command
+
+The QA workflow layer (`qa ticket`, `qa regression`, ...) can run from this checkout against any
+project, with nothing copied into the project but its `qa.config.yaml`: put this folder on PATH, `cd`
+into a project, run `qa init`. See [docs/standalone-install.md](docs/standalone-install.md).
+
 ## Quickest useful path
 
 ```bash
@@ -120,7 +126,10 @@ tools/qa-workflow/
   route-task.py                      recommends a model tier (fast/standard/deep) for a task — advisory only
   check_result_contract.py           gate: every result record on disk is well-formed and honestly rolled up
   check_qa_config.py                 gate: qa.config.yaml satisfies the schema
+  check_ticket_spec.py               pre-flight: a ticket has an executable spec before E2E runs
+  lint_ratchet.py                    lint for harness.runCommand: fails only on errors above a baseline
 examples/qa.config.example.yaml    a filled-in example (fictional project)
+examples/engines/playwright/       Playwright reporter writing results/<CASE-ID>.json (e2e.caseResults)
 examples/skills/qa-ticket-flow/    orchestrator for Workflow 1
 examples/skills/qa-regression-flow/  orchestrator for Workflow 2
 examples/skills/qa-browser-explore/  the claude-in-chrome engine — agent-driven browser session

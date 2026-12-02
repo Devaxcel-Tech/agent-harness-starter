@@ -5,3 +5,7 @@ __pycache__/
 .trace/
 *.pyc
 .DS_Store
+
+# QA harness: local build + local saved logins (examples/engines/playwright/local-app.md)
+/.qa-local-build
+.auth-local/
